@@ -240,9 +240,9 @@ proc readFilesAsync(files: FilesIter) {.async.} =
   pipeline.open()
 
   for f in files():
-    pipeline.readChan.send2(Opt.some(f))
+    pipeline.readChan.send(Opt.some(f))
 
-  pipeline.readChan.send2(default(pipeline.readChan.TMsg))
+  pipeline.readChan.send(default(pipeline.readChan.TMsg))
 
   while true:
     let item = await(addr(pipeline.digestChan).recv()).valueOr:
@@ -273,7 +273,7 @@ proc close(p: var Pool) =
 
   # Send sentinel to each IO worker so they exit their loops
   for i in 0 ..< p.workers.len:
-    p.r.send2(Opt.none(p.r.TMsg.T))
+    p.r.send(Opt.none(p.r.TMsg.T))
 
   # Join all IO workers
   for w in p.workers.mitems():
@@ -339,7 +339,7 @@ proc compute[Args, Result](
   let fut = newFuture[Result]()
 
   GC_ref(fut) # Keep the future alive until
-  pool.r.send2(Opt.some((handle, cast[pointer](fut))))
+  pool.r.send(Opt.some((handle, cast[pointer](fut))))
 
   fut
 

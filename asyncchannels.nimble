@@ -5,10 +5,10 @@ author = "Jacek Sieka"
 description = "Thread-safe MPMC channel for Chronos"
 license = "MIT"
 
-# Earlier nim versions may be supported but haven't been tested and have
-# significant bugs when used with ORC.
-requires "nim >= 2.0.14",
-  "chronos#b71392a13df707c0f02162b07caaddac2dd0103c", "results >= 0.5.1", "nimcrypto"
+# Bug log affecting these minimums:
+# https://github.com/nim-lang/Nim/issues/26014
+# https://github.com/nim-lang/Nim/pull/25318
+requires "nim >= 2.2.14", "chronos >= 4.6.0", "results >= 0.5.1", "nimcrypto"
 
 proc test(env, path: string) =
   exec "nim c " & env & " -r " & path
@@ -20,9 +20,6 @@ task test, "Runs the test suite":
     else:
       ["tests/test_asyncchannels.nim"]
   for f in tests:
-    # TODO https://github.com/nim-lang/Nim/issues/26014
-    for opt in [
-      "--mm:orc -d:useMalloc", "--mm:refc",
-      "--mm:refc -d:release -d:useGcAssert -d:useSysAssert",
-    ]:
-      test opt, f
+    for mm in ["--mm:orc", "--mm:refc"]:
+      for opt in ["", "-d:release -d:useGcAssert -d:useSysAssert"]:
+        test mm & " " & opt, f
