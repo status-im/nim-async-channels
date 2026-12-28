@@ -6,13 +6,6 @@ export chronos, results
 
 const asyncchannelsHints {.booldefine.} = true
 
-when (defined(gcArc) or defined(gcOrc) or defined(gcAtomicArc)) and
-    not defined(useMalloc) and not defined(asyncchannelsYolo):
-  {.
-    error:
-      "https://github.com/nim-lang/Nim/issues/26014: Use `-d:useMalloc` or `-d:asyncchannelsYolo`"
-  .}
-
 type
   AsyncChannel*[TMsg] = object
     ## Unbounded MPMC channel suitable for bridging threads to chronos' `async`
