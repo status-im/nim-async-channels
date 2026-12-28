@@ -102,15 +102,6 @@ proc `=copy`[TMsg](v: var AsyncChannel[TMsg], b: AsyncChannel[TMsg]) {.error.}
 # TODO https://github.com/nim-lang/Nim/issues/26071
 # proc `=sink`[TMsg](v: var AsyncChannel[TMsg], b: AsyncChannel[TMsg]) {.error.}
 
-# TODO https://github.com/nim-lang/Nim/pull/25318
-template tryRecv2*(c: var Channel): untyped =
-  {.cast(raises: []).}:
-    c.tryRecv()
-
-template send2*(c: var Channel, msg: auto) =
-  {.cast(raises: []).}:
-    c.send(msg)
-
 proc pushWaiter[TMsg](tc: var AsyncChannel[TMsg], w: ptr Waiter[TMsg]) =
   ## Add a Waiter to the tail of the intrusive linked list (FIFO).
   w.next = nil
@@ -150,7 +141,7 @@ proc recvImpl[TMsg](tc: var AsyncChannel[TMsg], fut: Future[TMsg]): bool =
     # inside our lock, this shouldn't happen but we add a loop anyway for
     # robustness
 
-    var (dataAvailable, msg) = tc.chan[].tryRecv2()
+    var (dataAvailable, msg) = tc.chan[].tryRecv()
 
     if dataAvailable:
       tc.count -= 1
@@ -360,7 +351,7 @@ proc send*[TMsg, U](tc: var AsyncChannel[TMsg], msg: sink U) =
     doAssert not tc.closed, "Channel closed"
 
     tc.count += 1
-    tc.chan[].send2(move(msg))
+    tc.chan[].send(move(msg))
 
     tc.popWaiter()
 
