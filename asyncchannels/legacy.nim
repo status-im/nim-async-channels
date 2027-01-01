@@ -197,7 +197,9 @@ proc completeWaiter[TMsg](udata: pointer) {.nimcall.} =
 
   deallocShared(w)
 
-proc init*(tc: var AsyncChannel) {.deprecated: "Use UnboundedAsyncChannel[TMsg].open() instead".} =
+proc init*(
+    tc: var AsyncChannel
+) {.deprecated: "Use UnboundedAsyncChannel[TMsg].open() instead".} =
   ## Initialize a channel instance.
   ##
   ## Deprecated: use `UnboundedAsyncChannel[TMsg].open()` instead.

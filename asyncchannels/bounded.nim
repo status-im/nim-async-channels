@@ -241,23 +241,13 @@ proc destroyReceiver[TMsg](pchan: ptr BAsyncChan[TMsg]) =
     if toFree:
       freeChannel(pchan)
 
-when defined(nimAllowNonVarDestructor):
-  proc `=destroy`*[TMsg](s: BSender[TMsg]) =
-    if not s.d.isNil:
-      destroySender(s.d)
+proc `=destroy`*[TMsg](s: var BSender[TMsg]) =
+  if not s.d.isNil:
+    destroySender(s.d)
 
-  proc `=destroy`*[TMsg](r: BReceiver[TMsg]) =
-    if not r.d.isNil:
-      destroyReceiver(r.d)
-
-else:
-  proc `=destroy`*[TMsg](s: var BSender[TMsg]) =
-    if not s.d.isNil:
-      destroySender(s.d)
-
-  proc `=destroy`*[TMsg](r: var BReceiver[TMsg]) =
-    if not r.d.isNil:
-      destroyReceiver(r.d)
+proc `=destroy`*[TMsg](r: var BReceiver[TMsg]) =
+  if not r.d.isNil:
+    destroyReceiver(r.d)
 
 proc `=wasMoved`*[TMsg](x: var BSender[TMsg]) =
   x.d = nil

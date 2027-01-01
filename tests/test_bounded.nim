@@ -206,7 +206,8 @@ suite "BoundedChannel":
     # Destroying the original sender copy must not close the sending side:
     # `copy` is still live.
     sender = default(BSender[int])
-    check: not copy.closed()
+    check:
+      not copy.closed()
     await copy.send(7)
 
     # Destroying the last sender closes the sending side: receivers drain

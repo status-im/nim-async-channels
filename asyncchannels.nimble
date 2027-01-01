@@ -15,8 +15,7 @@ let platform = getEnv("PLATFORM", "")
 proc test(env, path: string) =
   exec "nim c " & env & " -r " & path
 
-const testFiles =
-  ["tests/all_tests.nim", "examples/sha256sum.nim"]
+const testFiles = ["tests/all_tests.nim", "examples/sha256sum.nim"]
 
 task test, "Runs the test suite":
   for f in testFiles:
@@ -32,10 +31,8 @@ task test_asan, "Run all tests with ASAN/UBSAN":
     putEnv("UBSAN_OPTIONS", "print_stacktrace=1")
     let asanArgs =
       " --mm:orc -d:useMalloc --cc:clang --debugger:native --threads:on" &
-      " --passC:-fsanitize=address,undefined" &
-      " --passL:-fsanitize=address,undefined" &
-      " --passC:-fno-sanitize-recover=undefined" &
-      " --passC:-fno-sanitize-merge" &
+      " --passC:-fsanitize=address,undefined" & " --passL:-fsanitize=address,undefined" &
+      " --passC:-fno-sanitize-recover=undefined" & " --passC:-fno-sanitize-merge" &
       " --passC:-fno-omit-frame-pointer"
     for f in testFiles:
       test asanArgs, f

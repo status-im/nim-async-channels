@@ -214,23 +214,13 @@ proc destroyReceiver[TMsg](pchan: ptr UAsyncChan[TMsg]) =
     if toFree:
       freeChannel(pchan)
 
-when defined(nimAllowNonVarDestructor):
-  proc `=destroy`*[TMsg](s: USender[TMsg]) =
-    if not s.d.isNil:
-      destroySender(s.d)
+proc `=destroy`*[TMsg](s: var USender[TMsg]) =
+  if not s.d.isNil:
+    destroySender(s.d)
 
-  proc `=destroy`*[TMsg](r: UReceiver[TMsg]) =
-    if not r.d.isNil:
-      destroyReceiver(r.d)
-
-else:
-  proc `=destroy`*[TMsg](s: var USender[TMsg]) =
-    if not s.d.isNil:
-      destroySender(s.d)
-
-  proc `=destroy`*[TMsg](r: var UReceiver[TMsg]) =
-    if not r.d.isNil:
-      destroyReceiver(r.d)
+proc `=destroy`*[TMsg](r: var UReceiver[TMsg]) =
+  if not r.d.isNil:
+    destroyReceiver(r.d)
 
 proc `=wasMoved`*[TMsg](x: var USender[TMsg]) =
   x.d = nil
