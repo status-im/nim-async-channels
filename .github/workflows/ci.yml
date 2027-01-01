@@ -14,6 +14,14 @@ jobs:
         nimble setup -l
         nimble test
 
+  build-asan:
+    uses: status-im/nimbus-common-workflow/.github/workflows/common.yml@main
+    with:
+      concurrency-suffix: asan
+      test-command: |
+        nimble setup -l
+        nimble test_asan
+
   nph:
     runs-on: ubuntu-latest
     steps:

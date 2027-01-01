@@ -1,1 +1,3 @@
-test_asyncchannels
+all_tests
+test_bounded
+test_unbounded

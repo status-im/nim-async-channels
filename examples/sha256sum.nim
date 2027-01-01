@@ -6,7 +6,7 @@
 # It shows:
 #  - Synchronous single-threaded processing (readFilesSingle)
 #  - Thread-pipeline using `Channel` passing work between stages (readFilesThread)
-#  - `async`-friendly mixed `Channel` and `AsyncChannel` pipeline passing work between stages (readFilesAsync)
+#  - `async`-friendly mixed `Channel` and unbounded-channel pipeline passing work between stages (readFilesAsync)
 #  - Threaded worker pool using Channels and per-thread IO workers (Pool)
 #  - mmap-based reader for large files (computeHashMmap)
 #
@@ -23,7 +23,7 @@
 #  - Pool / worker (thread pool)
 #    * Scales reading and hashing across worker threads
 #    * Allows multiple independent hashers to work concurrently
-#    * Uses Channel/AsyncChannel messages to feed tasks and gather results
+#    * Uses Channel and unbounded-channel messages to feed tasks and gather results
 #
 #  - Chronos async (readFilesAsync, readFilesPool)
 #    * Integrates with Chronos event loop (non-blocking)
@@ -119,7 +119,7 @@ template SomeChannel[T](async: static bool): typedesc =
   ## Select either chronos or std channel - we use Opt[T] in order to be able
   ## to shut down the channel with `none`.
   when async:
-    AsyncChannel[Opt[T]]
+    USender[Opt[T]]
   else:
     Channel[Opt[T]]
 
@@ -135,6 +135,9 @@ type
     readChan: SyncChannel[string]
     hashChan: SyncChannel[NamedRes[SharedBuf]]
     digestChan: SomeChannel[NamedRes[Digest]](async)
+
+    when async:
+      digestReceiver: UReceiver[Opt[NamedRes[Digest]]]
 
     readThread: Thread[TArg[string, NamedRes[SharedBuf]](false)]
     hashThread: Thread[TArg[NamedRes[SharedBuf], NamedRes[Digest]](async)]
@@ -184,7 +187,11 @@ proc open(v: var Pipeline) =
   when v.digestChan is Channel:
     v.digestChan.open()
   else:
-    v.digestChan.init()
+    let pair = UnboundedAsyncChannel[Opt[NamedRes[Digest]]].open()
+    var sender = pair.sender
+    var receiver = pair.receiver
+    v.digestChan = sender
+    v.digestReceiver = receiver
 
   v.readThread.createThread(
     pipelineWorker[v.readThread.TArg], (addr v.readChan, addr v.hashChan, readDataTask)
@@ -194,15 +201,16 @@ proc open(v: var Pipeline) =
   )
 
 proc close(v: var Pipeline) =
+  joinThread(v.readThread)
+  joinThread(v.hashThread)
+
   when v.digestChan is Channel:
     v.digestChan.close()
   else:
-    # We assume the readers already have stopped, meaning that we don't need to
-    # close the channel first
-    v.digestChan.destroy()
-
-  joinThread(v.readThread)
-  joinThread(v.hashThread)
+    # The consumer has stopped - closing both handles releases the channel once
+    # no wake callback is in flight
+    v.digestChan.close()
+    v.digestReceiver.close()
 
 proc readFilesThread(files: FilesIter) =
   ## Pipeline approach using 2 worker threads - one for reading data and the
@@ -245,7 +253,7 @@ proc readFilesAsync(files: FilesIter) {.async.} =
   pipeline.readChan.send(default(pipeline.readChan.TMsg))
 
   while true:
-    let item = await(addr(pipeline.digestChan).recv()).valueOr:
+    let item = await(pipeline.digestReceiver.recv()).valueOr:
       break
 
     print(item)
@@ -258,13 +266,14 @@ type
     ## whose arguments get read from one channel and results get posted to
     ## another
     r: ptr Channel[Opt[(Args, pointer)]]
-    w: ptr AsyncChannel[(Result, pointer)]
+    w: ptr USender[(Result, pointer)]
     p: IoProc[Args, Result]
 
   Pool[Args, Result] = object
     workers: seq[Thread[Io[Args, Result]]]
     r: Channel[Opt[(Args, pointer)]]
-    w: AsyncChannel[(Result, pointer)]
+    w: USender[(Result, pointer)]
+    wReceiver: UReceiver[(Result, pointer)]
     loop: Future[void]
 
 proc close(p: var Pool) =
@@ -280,8 +289,10 @@ proc close(p: var Pool) =
     w.joinThread()
   p.workers.reset()
 
-  # Destroy the async channel now that all readers are gone
-  p.w.destroy()
+  # Close both result-channel handles - the channel is released automatically
+  # once both sides are closed and no wake callback is in flight
+  p.w.close()
+  p.wReceiver.close()
 
 proc computeHash(name: string): NamedRes[Digest] =
   hashTask(readDataTask(name))
@@ -309,8 +320,11 @@ proc poolWorker(p: ref Pool) {.async: (raises: []).} =
   # corresponding future
   try:
     while true:
-      let (data, p) = await (addr p.w).recv()
-      let fut = cast[Future[typeof(data)]](p)
+      let (data, udata) = await p.wReceiver.recv()
+      if udata.isNil:
+        break # End-of-stream sentinel
+
+      let fut = cast[Future[typeof(data)]](udata)
       GC_unref(fut)
 
       if not fut.finished():
@@ -324,7 +338,14 @@ proc new[Args, Result](
   let res = (ref Pool[Args, Result])(workers: newSeq[Thread[Io[Args, Result]]](threads))
 
   res.r.open()
-  res.w.init()
+
+  let pair = UnboundedAsyncChannel[(Result, pointer)].open()
+
+  var sender = pair.sender
+
+  var receiver = pair.receiver
+  res.w = sender
+  res.wReceiver = receiver
 
   for w in res.workers.mitems():
     w.createThread(ioworker, Io[Args, Result](r: addr res.r, w: addr res.w, p: io))
